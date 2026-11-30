@@ -8,6 +8,8 @@ from datetime import timedelta, datetime
 from typing import Optional
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 from websockets import connect, exceptions, ClientConnection
 
 from trade_bots_farm_connector_stream_alor.alor_ws_request import AlorWsRequest
@@ -31,6 +33,19 @@ class AlorWsClient:
         self._refresh_token = refresh_token
         self._access_token = None
         self._running = False
+
+        self._http = requests.Session()
+        retry = Retry(
+            total=5,
+            connect=5,
+            read=5,
+            status=5,
+            backoff_factor=1,
+            status_forcelist=(429, 500, 502, 503, 504),
+        )
+        adapter = HTTPAdapter(max_retries=retry)
+        self._http.mount("https://", adapter)
+        self._http.mount("http://", adapter)
 
         self._consumers = defaultdict(set)
         self.is_running = False
@@ -99,7 +114,7 @@ class AlorWsClient:
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         payload = {"token": self._refresh_token}
 
-        response = requests.post(self._oauth_url, json=payload, headers=headers)
+        response = self._http.post(self._oauth_url, json=payload, headers=headers, timeout=(10, 30))
         if response.status_code != 200:
             self._logger.error(f"Error getting access token: {response.text}")
             response.raise_for_status()
