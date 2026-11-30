@@ -15,7 +15,8 @@ API_SERVER_POD=$(kubectl get pods -n trade-bots-farm -l component=api-server -o 
 echo "Scheduler pod: $SIDECAR_POD"
 echo "API server pod: $API_SERVER_POD"
 POD_DAGS_DIR="/opt/airflow/dags"
-POD_WHEELS_DIR="/home/airflow/trade-bots-farm/wheels"
+POD_WHEELS_DIR="/opt/trade-bots-farm/wheels"
+POD_ENV_DIR="/opt/trade-bots-farm/environment"
 DIST_DIR="dist"
 CONNECTOR_DIR="connectors/stream/alor-ws"
 ENV_FILE_NAME="connector_stream_alor.env"
@@ -26,7 +27,7 @@ uv build --package trade-bots-farm-connector-stream-alor --wheel --out-dir $DIST
 
 echo "Copying wheels to PVC..."
 for pod in $SIDECAR_POD $API_SERVER_POD; do
-    kubectl -n $NAMESPACE exec $pod -- mkdir -p $POD_WHEELS_DIR /home/airflow/trade-bots-farm/environment
+    kubectl -n $NAMESPACE exec $pod -- mkdir -p $POD_WHEELS_DIR $POD_ENV_DIR
     for whl in $DIST_DIR/trade_bots_farm_common-*.whl $DIST_DIR/trade_bots_farm_connector_stream_alor-*.whl; do
         kubectl -n $NAMESPACE cp "$whl" "$NAMESPACE/$pod:$POD_WHEELS_DIR/"
     done
@@ -46,12 +47,12 @@ done
 
 echo "Copying .env to environment PVC..."
 for pod in $SIDECAR_POD $API_SERVER_POD; do
-    kubectl -n $NAMESPACE cp "$CONNECTOR_DIR/.env" "$NAMESPACE/$pod:/home/airflow/trade-bots-farm/environment/$ENV_FILE_NAME"
+    kubectl -n $NAMESPACE cp "$CONNECTOR_DIR/.env" "$NAMESPACE/$pod:$POD_ENV_DIR/$ENV_FILE_NAME"
 done
 
 echo "Setting ownership and permissions..."
 for pod in $SIDECAR_POD $API_SERVER_POD; do
-    kubectl -n $NAMESPACE exec $pod -- sh -c "chown -R airflow: $POD_DAGS_DIR/*.py && chown -R airflow: /home/airflow/trade-bots-farm"
+    kubectl -n $NAMESPACE exec $pod -- sh -c "chown -R airflow: $POD_DAGS_DIR/*.py"
     kubectl -n $NAMESPACE exec $pod -- sh -c "chmod +x $POD_DAGS_DIR/*.py"
 done
 
